@@ -31,6 +31,7 @@
       cfg.concurrency = Number(cfg.concurrency);
       cfg.scrapeRps = Number(cfg.scrapeRps);
       cfg.downloadRps = Number(cfg.downloadRps);
+      cfg.searchLimit = Number(cfg.searchLimit);
       await SaveConfig(cfg);
       cfg = await GetConfig();
       cfgStore.set(cfg);
@@ -77,6 +78,7 @@
         <label class="field"><span>Pinterest req/s</span><input type="number" min="1" step="0.5" bind:value={cfg.scrapeRps} /></label>
         <label class="field"><span>CDN req/s</span><input type="number" min="1" step="1" bind:value={cfg.downloadRps} /></label>
       </div>
+      <label class="field" style="margin-top:14px"><span>Max pins per search (0 = unlimited)</span><input type="number" min="0" step="50" bind:value={cfg.searchLimit} /></label>
       <p class="faint">Higher rates are faster but riskier — Pinterest may temporarily rate-limit (the app backs off automatically).</p>
     </section>
 

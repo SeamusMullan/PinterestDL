@@ -49,6 +49,13 @@ func (a *App) startup(ctx context.Context) {
 	a.cfg = cfg
 	a.token, _ = loadToken()
 	a.rebuild()
+
+	// Resume jobs that were still in flight when the app last closed.
+	for _, in := range a.engine.InterruptedInputs() {
+		if _, err := a.engine.StartJob(in); err != nil {
+			wruntime.LogErrorf(ctx, "resume %q: %v", in, err)
+		}
+	}
 }
 
 // rebuild reconstructs the HTTP client, store, and engine from current config.
@@ -66,6 +73,9 @@ func (a *App) rebuild() {
 	}
 	a.client = client
 	a.engine = downloader.New(client, store, a.cfg, emit)
+	if p, err := historyPath(); err == nil {
+		a.engine.EnableHistory(p)
+	}
 
 	if a.cfg.AuthMode == config.ModeOAuth && a.token != nil && a.cfg.OAuthClientID != "" {
 		a.api = pinterest.NewAPIClient(a.ctx, a.cfg.OAuthClientID, a.cfg.OAuthClientSecret, a.token)
@@ -239,6 +249,14 @@ func tokenPath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "PinterestDL", "token.json"), nil
+}
+
+func historyPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "PinterestDL", "history.json"), nil
 }
 
 func saveToken(tok *oauth2.Token) error {

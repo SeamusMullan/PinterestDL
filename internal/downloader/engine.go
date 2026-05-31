@@ -5,6 +5,7 @@ package downloader
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -30,10 +31,19 @@ type Engine struct {
 	cfg    config.Config
 	emit   Emitter
 
-	mu         sync.Mutex
-	jobs       map[string]*Job
-	seq        int
-	ffmpegPath string // "" if ffmpeg is not installed
+	mu          sync.Mutex
+	jobs        map[string]*Job
+	seq         int
+	ffmpegPath  string // "" if ffmpeg is not installed
+	historyPath string // "" disables persistence
+}
+
+// JobRecord is the persisted form of a job, used to resume interrupted jobs
+// after an app restart.
+type JobRecord struct {
+	Input  string `json:"input"`
+	Label  string `json:"label"`
+	Status string `json:"status"`
 }
 
 type task struct {
@@ -69,9 +79,10 @@ func (e *Engine) StartJob(input string) (string, error) {
 	e.mu.Lock()
 	e.seq++
 	id := strconv.Itoa(e.seq) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	job := &Job{ID: id, Label: target.Label, status: StatusQueued, startedAt: time.Now()}
+	job := &Job{ID: id, Label: target.Label, Input: input, status: StatusQueued, startedAt: time.Now()}
 	e.jobs[id] = job
 	e.mu.Unlock()
+	e.saveHistory()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	job.cancel = cancel
@@ -170,6 +181,7 @@ func (e *Engine) run(ctx context.Context, job *Job, enumFn func(context.Context,
 		job.setStatus(StatusDone)
 	}
 	e.emitJob(job)
+	e.saveHistory()
 }
 
 // enumerate dispatches to the right scraper based on the target kind, resolving
@@ -196,7 +208,7 @@ func (e *Engine) enumerate(ctx context.Context, job *Job, target pinterest.Targe
 	case pinterest.TargetPin:
 		return e.client.ScrapePin(ctx, target.PinID, handle)
 	case pinterest.TargetSearch:
-		return e.client.ScrapeSearch(ctx, target.Query, 1000, handle)
+		return e.client.ScrapeSearch(ctx, target.Query, e.cfg.SearchLimit, handle)
 	default:
 		return fmt.Errorf("unsupported target kind %q", target.Kind)
 	}
@@ -331,6 +343,60 @@ func (e *Engine) downloadHLS(ctx context.Context, url, dest string) (int64, erro
 		return 0, err
 	}
 	return fi.Size(), nil
+}
+
+// EnableHistory turns on job persistence to the given file path.
+func (e *Engine) EnableHistory(path string) {
+	e.mu.Lock()
+	e.historyPath = path
+	e.mu.Unlock()
+}
+
+// saveHistory writes all current jobs to the history file. No-op if disabled.
+func (e *Engine) saveHistory() {
+	e.mu.Lock()
+	path := e.historyPath
+	recs := make([]JobRecord, 0, len(e.jobs))
+	for _, j := range e.jobs {
+		s := j.snapshot()
+		recs = append(recs, JobRecord{Input: j.Input, Label: s.Label, Status: s.Status})
+	}
+	e.mu.Unlock()
+	if path == "" {
+		return
+	}
+	b, err := json.MarshalIndent(recs, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	_ = os.WriteFile(path, b, 0o644)
+}
+
+// InterruptedInputs returns the inputs of jobs that were still queued or running
+// when the app last closed, so the caller can resume them.
+func (e *Engine) InterruptedInputs() []string {
+	e.mu.Lock()
+	path := e.historyPath
+	e.mu.Unlock()
+	if path == "" {
+		return nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var recs []JobRecord
+	if json.Unmarshal(b, &recs) != nil {
+		return nil
+	}
+	var out []string
+	for _, r := range recs {
+		if r.Input != "" && (r.Status == string(StatusQueued) || r.Status == string(StatusRunning)) {
+			out = append(out, r.Input)
+		}
+	}
+	return out
 }
 
 // Snapshots returns the current state of all jobs (newest activity first is the

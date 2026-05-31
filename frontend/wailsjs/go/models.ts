@@ -10,6 +10,7 @@ export namespace config {
 	    writeSidecar: boolean;
 	    downloadVideos: boolean;
 	    organizeByBoard: boolean;
+	    searchLimit: number;
 	    oauthClientId: string;
 	    oauthClientSecret: string;
 	
@@ -28,6 +29,7 @@ export namespace config {
 	        this.writeSidecar = source["writeSidecar"];
 	        this.downloadVideos = source["downloadVideos"];
 	        this.organizeByBoard = source["organizeByBoard"];
+	        this.searchLimit = source["searchLimit"];
 	        this.oauthClientId = source["oauthClientId"];
 	        this.oauthClientSecret = source["oauthClientSecret"];
 	    }
@@ -40,6 +42,7 @@ export namespace downloader {
 	export class JobSnapshot {
 	    id: string;
 	    label: string;
+	    input: string;
 	    status: string;
 	    total: number;
 	    completed: number;
@@ -58,6 +61,7 @@ export namespace downloader {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.label = source["label"];
+	        this.input = source["input"];
 	        this.status = source["status"];
 	        this.total = source["total"];
 	        this.completed = source["completed"];

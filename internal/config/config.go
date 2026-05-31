@@ -27,6 +27,7 @@ type Config struct {
 	WriteSidecar    bool     `json:"writeSidecar"`
 	DownloadVideos  bool     `json:"downloadVideos"`
 	OrganizeByBoard bool     `json:"organizeByBoard"`
+	SearchLimit     int      `json:"searchLimit"` // max pins per search job; 0 = unlimited
 
 	// Official API (ModeOAuth). Created at https://developers.pinterest.com.
 	OAuthClientID     string `json:"oauthClientId"`
@@ -45,6 +46,7 @@ func Default() Config {
 		WriteSidecar:    false,
 		DownloadVideos:  true,
 		OrganizeByBoard: true,
+		SearchLimit:     1000,
 	}
 }
 
@@ -110,6 +112,9 @@ func (c *Config) normalize() {
 	}
 	if c.AuthMode == "" {
 		c.AuthMode = ModePublic
+	}
+	if c.SearchLimit < 0 {
+		c.SearchLimit = 0
 	}
 	if c.OutputDir == "" {
 		c.OutputDir = Default().OutputDir

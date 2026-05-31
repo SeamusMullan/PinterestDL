@@ -35,7 +35,9 @@ Wails + Svelte GUI.
 - [Wails v2](https://wails.io) CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
 - **macOS:** Xcode Command Line Tools.
 - **Linux:** `gcc`, `libgtk-3-dev`, `libwebkit2gtk-4.0-dev` (or `4.1`).
-- **Windows:** WebView2 (auto-bundled by Wails); afterthought, untested.
+- **Windows:** no extra toolchain — cross-compiles from macOS/Linux (Wails v2
+  uses a pure-Go WebView2 loader). WebView2 runtime is auto-bundled. Runtime not
+  yet tested on Windows hardware.
 - **ffmpeg** (optional): only needed to save HLS-only videos. Without it, such
   pins are skipped; direct-MP4 videos and all images work regardless.
 
@@ -44,8 +46,9 @@ Run `wails doctor` to check your toolchain.
 ## Develop & build
 
 ```bash
-wails dev      # hot-reload dev mode
-wails build    # production build -> build/bin/PinterestDL.app (macOS) / binary (Linux)
+wails dev                              # hot-reload dev mode
+wails build                            # native build -> build/bin/ (.app on macOS, binary on Linux)
+wails build -platform windows/amd64    # cross-compile a Windows .exe from macOS/Linux
 ```
 
 ## Usage
@@ -92,6 +95,6 @@ frontend/                  Svelte + TypeScript UI
 
 ## Roadmap
 
-- Windows packaging and testing.
-- Configurable cap for search-result downloads (currently 1000).
-- Resume across app restarts (persist job queue).
+- Runtime testing on Windows (the `.exe` cross-compiles today).
+- Mid-file resume (currently resume re-runs interrupted jobs and skips
+  already-downloaded files).

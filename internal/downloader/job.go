@@ -23,6 +23,7 @@ const (
 type Job struct {
 	ID    string
 	Label string
+	Input string // original user input, for resume across restarts
 
 	total     int64
 	completed int64
@@ -41,6 +42,7 @@ type Job struct {
 type JobSnapshot struct {
 	ID        string  `json:"id"`
 	Label     string  `json:"label"`
+	Input     string  `json:"input"`
 	Status    string  `json:"status"`
 	Total     int64   `json:"total"`
 	Completed int64   `json:"completed"`
@@ -98,6 +100,7 @@ func (j *Job) snapshot() JobSnapshot {
 	return JobSnapshot{
 		ID:        j.ID,
 		Label:     j.Label,
+		Input:     j.Input,
 		Status:    string(status),
 		Total:     atomic.LoadInt64(&j.total),
 		Completed: atomic.LoadInt64(&j.completed),
