@@ -25,7 +25,10 @@ Wails + Svelte GUI.
   2. **Cookie session** — paste your browser `_pinterest_sess` cookie to reach
      your own private/secret boards.
   3. **Official API (OAuth)** — register a Pinterest app for ToS-friendly access
-     to your own boards.
+     to your own boards. Pinterest requires an **HTTPS** redirect URI: add
+     `https://localhost:8973/callback` to your app's redirect URIs. The app
+     serves this loopback callback over TLS with a self-signed cert, so your
+     browser shows a one-time "not private" warning to accept during login.
 - **Live GUI:** thumbnail gallery, per-job progress, speed, cancel, open-folder.
 
 ## Requirements
