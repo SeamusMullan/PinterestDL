@@ -1,0 +1,77 @@
+:root {
+  --bg: #0f0f11;
+  --bg-elev: #17171b;
+  --bg-elev-2: #1f1f25;
+  --border: #2a2a31;
+  --text: #ececf0;
+  --text-dim: #9a9aa6;
+  --text-faint: #6b6b76;
+  --accent: #e60023;
+  --accent-hover: #ad081b;
+  --green: #2fbf71;
+  --amber: #e6a700;
+  --red: #ff5a5f;
+  --radius: 12px;
+  --radius-sm: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#app { display: flex; flex-direction: column; }
+
+button {
+  font-family: inherit;
+  font-size: 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 9px 16px;
+  background: var(--bg-elev-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s, transform 0.05s;
+}
+button:hover { background: #2b2b33; }
+button:active { transform: translateY(1px); }
+button:disabled { opacity: 0.45; cursor: default; }
+
+button.primary { background: var(--accent); color: #fff; font-weight: 600; }
+button.primary:hover { background: var(--accent-hover); }
+button.ghost { background: transparent; border: 1px solid var(--border); }
+button.ghost:hover { background: var(--bg-elev-2); }
+button.danger { background: transparent; color: var(--red); border: 1px solid #43242a; }
+button.danger:hover { background: #2a1a1d; }
+
+input[type="text"], input[type="password"], input[type="number"], textarea, select {
+  font-family: inherit;
+  font-size: 14px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 10px 12px;
+  width: 100%;
+  outline: none;
+  user-select: text;
+}
+input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+textarea { resize: vertical; min-height: 72px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #303038; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+.muted { color: var(--text-dim); }
+.faint { color: var(--text-faint); font-size: 12px; }
