@@ -92,6 +92,9 @@ func TestLiveProfileBoard(t *testing.T) {
 	if len(boards) == 0 {
 		t.Skip("no boards returned (may require auth)")
 	}
+	if len(boards) <= 50 {
+		t.Errorf("expected pagination beyond one 50-board page, got %d", len(boards))
+	}
 
 	b := boards[0]
 	t.Logf("feeding board %q (id=%s, %d pins)", b.Name, b.ID, b.PinCount)

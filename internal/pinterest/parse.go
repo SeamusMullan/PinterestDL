@@ -104,9 +104,11 @@ func pinFromNode(n gjson.Result) (Pin, bool) {
 	return p, true
 }
 
-// dedupeMedia removes media items with duplicate URLs, preserving order. A
-// detailed pin response can list the same image under both images and
-// story_pin_data, which would otherwise download twice.
+// dedupeMedia removes duplicate media, preserving order. Pinterest's detailed
+// pin response often lists the same image twice under different extensions
+// (e.g. .png and .jpg of the same /originals/<hash>), only one of which exists.
+// Deduping on the image hash (the basename without extension) collapses those
+// while keeping genuinely distinct carousel slides.
 func dedupeMedia(in []Media) []Media {
 	if len(in) <= 1 {
 		return in
@@ -114,13 +116,31 @@ func dedupeMedia(in []Media) []Media {
 	seen := make(map[string]bool, len(in))
 	out := in[:0]
 	for _, m := range in {
-		if m.URL == "" || seen[m.URL] {
+		if m.URL == "" {
 			continue
 		}
-		seen[m.URL] = true
+		key := mediaKey(m.URL)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		out = append(out, m)
 	}
 	return out
+}
+
+// mediaKey returns the image/video hash (filename without extension), which
+// identifies a Pinterest asset independent of size or format.
+func mediaKey(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	base := path.Base(u.Path)
+	if i := strings.LastIndexByte(base, '.'); i > 0 {
+		base = base[:i]
+	}
+	return base
 }
 
 // bestImage returns the highest-resolution image (prefers "orig") plus a small
@@ -160,22 +180,33 @@ func bestVideo(videos gjson.Result) Media {
 	return bestVideoList(videos.Get("video_list"))
 }
 
-// bestVideoList picks the highest-resolution direct (.mp4) variant, skipping
-// HLS (.m3u8) playlists which would need ffmpeg to assemble.
+// bestVideoList picks the highest-resolution direct .mp4 variant. If only HLS
+// (.m3u8) playlists exist, it returns the best of those instead (the downloader
+// assembles them with ffmpeg when available).
 func bestVideoList(list gjson.Result) Media {
-	var best Media
+	var bestMP4, bestHLS Media
 	list.ForEach(func(_, v gjson.Result) bool {
 		u := v.Get("url").String()
-		if u == "" || strings.Contains(u, ".m3u8") {
+		if u == "" {
 			return true
 		}
 		w := int(v.Get("width").Int())
-		if best.URL == "" || w >= best.Width {
-			best = Media{URL: u, Type: MediaVideo, Width: w, Height: int(v.Get("height").Int()), Ext: extFromURL(u, ".mp4")}
+		h := int(v.Get("height").Int())
+		if strings.Contains(u, ".m3u8") {
+			if bestHLS.URL == "" || w > bestHLS.Width {
+				bestHLS = Media{URL: u, Type: MediaVideo, Width: w, Height: h, Ext: ".mp4"}
+			}
+			return true
+		}
+		if bestMP4.URL == "" || w > bestMP4.Width {
+			bestMP4 = Media{URL: u, Type: MediaVideo, Width: w, Height: h, Ext: extFromURL(u, ".mp4")}
 		}
 		return true
 	})
-	return best
+	if bestMP4.URL != "" {
+		return bestMP4
+	}
+	return bestHLS
 }
 
 func extFromURL(raw, fallback string) string {

@@ -36,6 +36,8 @@ Wails + Svelte GUI.
 - **macOS:** Xcode Command Line Tools.
 - **Linux:** `gcc`, `libgtk-3-dev`, `libwebkit2gtk-4.0-dev` (or `4.1`).
 - **Windows:** WebView2 (auto-bundled by Wails); afterthought, untested.
+- **ffmpeg** (optional): only needed to save HLS-only videos. Without it, such
+  pins are skipped; direct-MP4 videos and all images work regardless.
 
 Run `wails doctor` to check your toolchain.
 
@@ -90,6 +92,6 @@ frontend/                  Svelte + TypeScript UI
 
 ## Roadmap
 
-- HLS (`.m3u8`) video assembly via ffmpeg.
-- Board pagination beyond the first page of `BoardsResource` for huge profiles.
 - Windows packaging and testing.
+- Configurable cap for search-result downloads (currently 1000).
+- Resume across app restarts (persist job queue).

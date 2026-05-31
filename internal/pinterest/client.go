@@ -39,6 +39,10 @@ type Client struct {
 	dlL   *rate.Limiter // limits calls to the i.pinimg CDN
 }
 
+// UserAgent returns the browser UA the client identifies with, so external
+// tools (e.g. ffmpeg for HLS) can match it.
+func UserAgent() string { return userAgent }
+
 // NewClient builds a Client with its own cookie jar.
 func NewClient() *Client {
 	jar, _ := cookiejar.New(nil)

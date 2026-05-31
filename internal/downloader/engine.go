@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,9 +30,10 @@ type Engine struct {
 	cfg    config.Config
 	emit   Emitter
 
-	mu   sync.Mutex
-	jobs map[string]*Job
-	seq  int
+	mu         sync.Mutex
+	jobs       map[string]*Job
+	seq        int
+	ffmpegPath string // "" if ffmpeg is not installed
 }
 
 type task struct {
@@ -39,15 +42,20 @@ type task struct {
 	idx   int
 }
 
+// errNoFFmpeg marks a non-retryable HLS download failure (ffmpeg absent).
+var errNoFFmpeg = errors.New("HLS video requires ffmpeg (not found in PATH)")
+
 // New constructs an Engine and configures the client's rate limiters.
 func New(client *pinterest.Client, store *storage.Store, cfg config.Config, emit Emitter) *Engine {
 	client.SetLimiters(newLimiter(cfg.ScrapeRPS), newLimiter(cfg.DownloadRPS))
+	ffmpegPath, _ := exec.LookPath("ffmpeg")
 	return &Engine{
-		client: client,
-		store:  store,
-		cfg:    cfg,
-		emit:   emit,
-		jobs:   make(map[string]*Job),
+		client:     client,
+		store:      store,
+		cfg:        cfg,
+		emit:       emit,
+		jobs:       make(map[string]*Job),
+		ffmpegPath: ffmpegPath,
 	}
 }
 
@@ -248,7 +256,7 @@ func (e *Engine) downloadWithRetry(ctx context.Context, url, dest string) (int64
 		if err == nil {
 			return n, nil
 		}
-		if errors.Is(err, context.Canceled) {
+		if errors.Is(err, context.Canceled) || errors.Is(err, errNoFFmpeg) {
 			return 0, err
 		}
 		lastErr = err
@@ -261,6 +269,9 @@ func (e *Engine) downloadWithRetry(ctx context.Context, url, dest string) (int64
 func (e *Engine) streamToFile(ctx context.Context, url, dest string) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return 0, err
+	}
+	if strings.Contains(url, ".m3u8") {
+		return e.downloadHLS(ctx, url, dest)
 	}
 	tmp := dest + ".part"
 	f, err := os.Create(tmp)
@@ -282,6 +293,44 @@ func (e *Engine) streamToFile(ctx context.Context, url, dest string) (int64, err
 		return 0, err
 	}
 	return n, nil
+}
+
+// downloadHLS assembles an HLS (.m3u8) stream into an MP4 with ffmpeg. It
+// bypasses the CDN rate limiter (HLS pins are rare) but honors cancellation.
+func (e *Engine) downloadHLS(ctx context.Context, url, dest string) (int64, error) {
+	if e.ffmpegPath == "" {
+		return 0, errNoFFmpeg
+	}
+	tmp := dest + ".part"
+	cmd := exec.CommandContext(ctx, e.ffmpegPath,
+		"-y", "-loglevel", "error",
+		"-user_agent", pinterest.UserAgent(),
+		"-i", url,
+		"-c", "copy", "-bsf:a", "aac_adtstoasc",
+		"-f", "mp4", tmp,
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		os.Remove(tmp)
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		msg := strings.TrimSpace(string(out))
+		if len(msg) > 200 {
+			msg = msg[len(msg)-200:]
+		}
+		return 0, fmt.Errorf("ffmpeg: %v: %s", err, msg)
+	}
+	fi, err := os.Stat(tmp)
+	if err != nil {
+		os.Remove(tmp)
+		return 0, err
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		os.Remove(tmp)
+		return 0, err
+	}
+	return fi.Size(), nil
 }
 
 // Snapshots returns the current state of all jobs (newest activity first is the

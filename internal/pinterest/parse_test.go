@@ -89,6 +89,26 @@ func TestPinsFromResource(t *testing.T) {
 	}
 }
 
+func TestDedupeSameHashDifferentExt(t *testing.T) {
+	// orig .png and a carousel slot .jpg share the same hash → collapse to one;
+	// a genuinely different slide is kept. Expect 2 media total.
+	js := `{
+      "id": "55",
+      "images": {"orig": {"url": "https://i.pinimg.com/originals/ab/cd/ef/abcdef.png", "width": 1000, "height": 1000}},
+      "carousel_data": {"carousel_slots": [
+        {"images": {"orig": {"url": "https://i.pinimg.com/originals/ab/cd/ef/abcdef.jpg", "width": 1000, "height": 1000}}},
+        {"images": {"orig": {"url": "https://i.pinimg.com/originals/11/22/33/112233.jpg", "width": 800, "height": 800}}}
+      ]}
+    }`
+	p, ok := pinFromNode(gjson.Parse(js))
+	if !ok {
+		t.Fatal("expected a pin")
+	}
+	if len(p.Media) != 2 {
+		t.Fatalf("want 2 media after hash dedupe, got %d: %+v", len(p.Media), p.Media)
+	}
+}
+
 func TestParseTarget(t *testing.T) {
 	cases := []struct {
 		in   string

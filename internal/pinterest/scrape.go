@@ -78,35 +78,50 @@ func (c *Client) ScrapeProfile(ctx context.Context, username string, limit int, 
 	return firstErr
 }
 
-// UserBoards lists a user's boards (first page, up to 250).
+// UserBoards lists all of a user's boards, following bookmark pagination.
 func (c *Client) UserBoards(ctx context.Context, username string) ([]Board, error) {
-	body, err := c.resource(ctx, "BoardsResource", fmt.Sprintf("/%s/_saved/", username), map[string]any{
-		"username":       username,
-		"sort":           "alphabetical",
-		"field_set_key":  "profile_grid_item",
-		"filter_stories": false,
-		"page_size":      250,
-	})
-	if err != nil {
-		return nil, err
-	}
 	var boards []Board
-	gjson.GetBytes(body, "resource_response.data").ForEach(func(_, v gjson.Result) bool {
-		id := v.Get("id").String()
-		if id == "" {
-			return true
+	bookmark := ""
+	for {
+		if ctx.Err() != nil {
+			return boards, ctx.Err()
 		}
-		boards = append(boards, Board{
-			ID:       id,
-			Name:     v.Get("name").String(),
-			Slug:     v.Get("slug").String(),
-			URL:      v.Get("url").String(),
-			Owner:    username,
-			PinCount: int(v.Get("pin_count").Int()),
+		opts := map[string]any{
+			"username":       username,
+			"sort":           "alphabetical",
+			"field_set_key":  "profile_grid_item",
+			"filter_stories": false,
+			"page_size":      50,
+		}
+		if bookmark != "" {
+			opts["bookmarks"] = []string{bookmark}
+		}
+		body, err := c.resource(ctx, "BoardsResource", fmt.Sprintf("/%s/_saved/", username), opts)
+		if err != nil {
+			return boards, err
+		}
+		root := gjson.ParseBytes(body)
+		before := len(boards)
+		root.Get("resource_response.data").ForEach(func(_, v gjson.Result) bool {
+			id := v.Get("id").String()
+			if id == "" {
+				return true
+			}
+			boards = append(boards, Board{
+				ID:       id,
+				Name:     v.Get("name").String(),
+				Slug:     v.Get("slug").String(),
+				URL:      v.Get("url").String(),
+				Owner:    username,
+				PinCount: int(v.Get("pin_count").Int()),
+			})
+			return true
 		})
-		return true
-	})
-	return boards, nil
+		bookmark = root.Get("resource_response.bookmark").String()
+		if bookmark == "" || bookmark == "-end-" || len(boards) == before {
+			return boards, nil
+		}
+	}
 }
 
 // ScrapePin downloads a single pin by id.
